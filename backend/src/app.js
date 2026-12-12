@@ -14,4 +14,7 @@ app.get('/', (req, res) => {
     });
 });
 
+const vehiculoRoute = require('./routes/VehiculoRoute');
+app.use('/api/', vehiculoRoute);
+
 module.exports = app;
