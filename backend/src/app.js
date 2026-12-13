@@ -7,6 +7,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const { carpeta, prefijo } = require('./middleware/ImagenMiddleware');
+app.use(prefijo, express.static(carpeta, { index: false }));
+
 // Ruta principal
 app.get('/', (req, res) => {
     res.json({

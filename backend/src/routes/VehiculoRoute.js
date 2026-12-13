@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/bd');
 const authMiddleware = require('../middleware/AuthMiddleware');
+const { recibirImagen, guardarImagen, eliminarImagen, prefijo } = require('../middleware/ImagenMiddleware');
 const router = express.Router();
 
 function disponibilidadValida(disponibilidad) {
@@ -233,54 +234,94 @@ router.get('/vehiculos/:id', (req, res) => {
     });
 });
 
-router.post('/vehiculos', authMiddleware, (req, res) => {
-    const vehiculo = req.body;
-    const valores = validarVehiculo(vehiculo);
+router.post('/vehiculos', authMiddleware, recibirImagen, async (req, res) => {
+    const valores = validarVehiculo(req.body);
     if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
 
-    const sql = 'INSERT INTO vehiculos (ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin) VALUES (?, ?, ?, ?, ?, ?, ?)';
-    pool.query(sql, valores, (err, results) => {
-        if (err) return errorUnidad(res, err);
-        res.status(201).json({
-            status: 201,
-            message: 'Vehículo registrado.',
-            data: { id: results.insertId }
-        });
-    });
+    let nuevaFoto;
+    try {
+        if (req.file) {
+            nuevaFoto = await guardarImagen(req.file);
+            if (!nuevaFoto) return imagenInvalida(res);
+            valores[4] = nuevaFoto;
+        }
+        const sql = 'INSERT INTO vehiculos (ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin) VALUES (?, ?, ?, ?, ?, ?, ?)';
+        const [resultado] = await pool.promise().query(sql, valores);
+        res.status(201).json({ status: 201, message: 'Vehículo registrado.',
+            data: { id: resultado.insertId, imagen_url: valores[4] } });
+    } catch (err) {
+        await eliminarImagen(nuevaFoto);
+        return errorUnidad(res, err);
+    }
 });
 
-router.put('/vehiculos/:id', authMiddleware, (req, res) => {
-    const vehiculo = req.body;
-    const valores = validarVehiculo(vehiculo);
-    if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
+function imagenInvalida(res) {
+    return res.status(400).json({ status: 400, message: 'Usa una imagen JPG, PNG o WebP válida.' });
+}
 
-    const sql = 'UPDATE vehiculos SET ficha_id = ?, precio = ?, disponibilidad = ?, descripcion = ?, imagen_url = ?, color = ?, vin = ? WHERE id = ?';
-    pool.query(sql, [...valores, req.params.id], (err, results) => {
-        if (err) return errorUnidad(res, err);
-        if (!results.affectedRows) {
+// Bloqueamos la unidad mientras se cambia su foto para evitar dos ediciones simultáneas.
+async function modificarUnidad(req, res, valores) {
+    let conexion;
+    let nuevaFoto;
+    let anterior;
+    let imagen;
+    try {
+        conexion = await pool.promise().getConnection();
+        await conexion.beginTransaction();
+        const [filas] = await conexion.query('SELECT imagen_url FROM vehiculos WHERE id = ? FOR UPDATE', [req.params.id]);
+        if (!filas.length) {
+            await conexion.rollback();
             return res.status(404).json({ status: 404, message: 'Vehículo no encontrado.' });
         }
-        res.status(200).json({
-            status: 200,
-            message: 'Vehículo actualizado.',
-            data: { id: Number(req.params.id) }
-        });
-    });
+        anterior = filas[0].imagen_url;
+        if (req.method === 'DELETE') {
+            await conexion.query('DELETE FROM vehiculos WHERE id = ?', [req.params.id]);
+        } else {
+            imagen = valores[4] || anterior;
+            if (req.file) {
+                nuevaFoto = await guardarImagen(req.file);
+                if (!nuevaFoto) {
+                    await conexion.rollback();
+                    return imagenInvalida(res);
+                }
+                imagen = nuevaFoto;
+            }
+            valores[4] = imagen;
+            const sql = 'UPDATE vehiculos SET ficha_id = ?, precio = ?, disponibilidad = ?, descripcion = ?, imagen_url = ?, color = ?, vin = ? WHERE id = ?';
+            await conexion.query(sql, [...valores, req.params.id]);
+        }
+        await conexion.commit();
+    } catch (err) {
+        if (conexion) await conexion.rollback();
+        await eliminarImagen(nuevaFoto);
+        if (err.code === 'ER_ROW_IS_REFERENCED_2') {
+            return res.status(409).json({ status: 409, message: 'El vehículo tiene registros asociados.' });
+        }
+        return errorUnidad(res, err);
+    } finally {
+        if (conexion) conexion.release();
+    }
+
+    // Borrar el archivo anterior solo cuando MySQL confirme el cambio.
+    if (anterior !== imagen) await eliminarImagen(anterior);
+    if (req.method === 'DELETE') return res.status(204).end();
+    res.status(200).json({ status: 200, message: 'Vehículo actualizado.',
+        data: { id: Number(req.params.id), imagen_url: imagen } });
+}
+
+router.put('/vehiculos/:id', authMiddleware, recibirImagen, (req, res) => {
+    const vehiculo = { ...req.body };
+    // El inventario puede devolver la ruta anterior. Solo el servidor asigna rutas locales.
+    if (typeof vehiculo.imagen_url === 'string' && vehiculo.imagen_url.startsWith(prefijo)) {
+        delete vehiculo.imagen_url;
+    }
+    const valores = validarVehiculo(vehiculo);
+    if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
+    return modificarUnidad(req, res, valores);
 });
 
 router.delete('/vehiculos/:id', authMiddleware, (req, res) => {
-    const sql = 'DELETE FROM vehiculos WHERE id = ?';
-
-    pool.query(sql, [req.params.id], (err, results) => {
-        if (err?.code === 'ER_ROW_IS_REFERENCED_2') {
-            return res.status(409).json({ status: 409, message: 'El vehículo tiene registros asociados.' });
-        }
-        if (err) return errorConsulta(res, err);
-        if (!results.affectedRows) {
-            return res.status(404).json({ status: 404, message: 'Vehículo no encontrado.' });
-        }
-        res.status(204).end();
-    });
+    return modificarUnidad(req, res);
 });
 
 function errorUnidad(res, err) {
