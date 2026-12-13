@@ -1,10 +1,20 @@
 const express = require('express');
 const pool = require('../config/bd');
 const authMiddleware = require('../middleware/AuthMiddleware');
-
 const router = express.Router();
-const estados = ['DISPONIBLE', 'RESERVADO', 'VENDIDO'];
-const importeValido = valor => (typeof valor === 'string' || typeof valor === 'number') && /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(String(valor));
+
+function disponibilidadValida(disponibilidad) {
+    return disponibilidad === 'DISPONIBLE' ||
+        disponibilidad === 'RESERVADO' ||
+        disponibilidad === 'VENDIDO';
+}
+
+function importeValido(valor) {
+    if (typeof valor !== 'string' && typeof valor !== 'number') {
+        return false;
+    }
+    return /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(String(valor));
+}
 
 function enteroPositivo(valor) {
     return (typeof valor === 'string' || typeof valor === 'number') &&
@@ -24,7 +34,7 @@ function textoValido(valor, maximo, obligatorio = false) {
 function validarVehiculo(body) {
     const { ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin } = body || {};
     if (!enteroPositivo(ficha_id) || !importeValido(precio) || Number(precio) <= 0 ||
-        !estados.includes(disponibilidad) || !textoValido(descripcion, 4000) ||
+        !disponibilidadValida(disponibilidad) || !textoValido(descripcion, 4000) ||
         !textoValido(imagen_url, 500) || !textoValido(color, 40) || !textoValido(vin, 17)) {
         return null;
     }
@@ -33,7 +43,10 @@ function validarVehiculo(body) {
     const imagen = imagen_url?.trim() || null;
     if (imagen) {
         try {
-            if (!['http:', 'https:'].includes(new URL(imagen).protocol)) return null;
+            const protocolo = new URL(imagen).protocol;
+            if (protocolo !== 'http:' && protocolo !== 'https:') {
+                return null;
+            }
         } catch {
             return null;
         }
@@ -91,37 +104,94 @@ router.param('id', (req, res, next, id) => {
 });
 
 router.get('/vehiculos', (req, res) => {
-    const { marca, modelo, precioMin, precioMax, disponibilidad, color, cilindrajeMin, cilindrajeMax, traccion } = req.query;
-    if ([marca, modelo, color, traccion].some(valor => valor !== undefined && !textoValido(valor, 100)) ||
-        [precioMin, precioMax].some(valor => valor !== undefined &&
-            (typeof valor !== 'string' || !importeValido(valor))) ||
-        (precioMin !== undefined && precioMax !== undefined && Number(precioMin) > Number(precioMax)) ||
-        [cilindrajeMin, cilindrajeMax].some(valor => valor !== undefined && !enteroValido(valor, 65535)) ||
-        (cilindrajeMin !== undefined && cilindrajeMax !== undefined && Number(cilindrajeMin) > Number(cilindrajeMax)) ||
-        (disponibilidad !== undefined && !estados.includes(disponibilidad))) {
+    const marca = req.query.marca;
+    const modelo = req.query.modelo;
+    const precioMin = req.query.precioMin;
+    const precioMax = req.query.precioMax;
+    const disponibilidad = req.query.disponibilidad;
+    const color = req.query.color;
+    const cilindrajeMin = req.query.cilindrajeMin;
+    const cilindrajeMax = req.query.cilindrajeMax;
+    const traccion = req.query.traccion;
+
+    if (!textoValido(marca, 100) || !textoValido(modelo, 100) ||
+        !textoValido(color, 100) || !textoValido(traccion, 100)) {
+        return res.status(400).json({ status: 400, message: 'Revisa los filtros de búsqueda.' });
+    }
+
+    if ((precioMin !== undefined && !importeValido(precioMin)) ||
+        (precioMax !== undefined && !importeValido(precioMax)) ||
+        (precioMin !== undefined && precioMax !== undefined && Number(precioMin) > Number(precioMax))) {
+        return res.status(400).json({ status: 400, message: 'Revisa los filtros de búsqueda.' });
+    }
+
+    if ((cilindrajeMin !== undefined && !enteroValido(cilindrajeMin, 65535)) ||
+        (cilindrajeMax !== undefined && !enteroValido(cilindrajeMax, 65535)) ||
+        (cilindrajeMin !== undefined && cilindrajeMax !== undefined && Number(cilindrajeMin) > Number(cilindrajeMax))) {
+        return res.status(400).json({ status: 400, message: 'Revisa los filtros de búsqueda.' });
+    }
+
+    if (disponibilidad !== undefined && !disponibilidadValida(disponibilidad)) {
         return res.status(400).json({ status: 400, message: 'Revisa los filtros de búsqueda.' });
     }
 
     const filtros = [];
     const valores = [];
-    for (const [condicion, valor] of [
-        ['LOCATE(?, f.marca) > 0', marca?.trim()],
-        ['LOCATE(?, f.modelo) > 0', modelo?.trim()],
-        ['v.precio >= ?', precioMin],
-        ['v.precio <= ?', precioMax],
-        ['v.disponibilidad = ?', disponibilidad],
-        ['v.color = ?', color?.trim()],
-        ['f.cilindraje_cc >= ?', cilindrajeMin],
-        ['f.cilindraje_cc <= ?', cilindrajeMax],
-        [traccion === '4X2' || traccion === '4X4' ? 't.configuracion = ?' : 't.codigo = ?', traccion]
-    ]) {
-        if (valor) {
-            filtros.push(condicion);
-            valores.push(valor);
-        }
+
+    if (marca && marca.trim()) {
+        filtros.push('LOCATE(?, f.marca) > 0');
+        valores.push(marca.trim());
     }
 
-    const where = filtros.length ? 'WHERE ' + filtros.join(' AND ') : '';
+    if (modelo && modelo.trim()) {
+        filtros.push('LOCATE(?, f.modelo) > 0');
+        valores.push(modelo.trim());
+    }
+
+    if (precioMin) {
+        filtros.push('v.precio >= ?');
+        valores.push(precioMin);
+    }
+
+    if (precioMax) {
+        filtros.push('v.precio <= ?');
+        valores.push(precioMax);
+    }
+
+    if (disponibilidad) {
+        filtros.push('v.disponibilidad = ?');
+        valores.push(disponibilidad);
+    }
+
+    if (color && color.trim()) {
+        filtros.push('v.color = ?');
+        valores.push(color.trim());
+    }
+
+    if (cilindrajeMin) {
+        filtros.push('f.cilindraje_cc >= ?');
+        valores.push(cilindrajeMin);
+    }
+
+    if (cilindrajeMax) {
+        filtros.push('f.cilindraje_cc <= ?');
+        valores.push(cilindrajeMax);
+    }
+
+    if (traccion) {
+        if (traccion === '4X2' || traccion === '4X4') {
+            filtros.push('t.configuracion = ?');
+        } else {
+            filtros.push('t.codigo = ?');
+        }
+        valores.push(traccion);
+    }
+
+    let where = '';
+    if (filtros.length > 0) {
+        where = 'WHERE ' + filtros.join(' AND ');
+    }
+
     const sql = `
         SELECT
             v.id, v.ficha_id, v.color, v.vin, v.precio,
@@ -164,7 +234,8 @@ router.get('/vehiculos/:id', (req, res) => {
 });
 
 router.post('/vehiculos', authMiddleware, (req, res) => {
-    const valores = validarVehiculo(req.body);
+    const vehiculo = req.body;
+    const valores = validarVehiculo(vehiculo);
     if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
 
     const sql = 'INSERT INTO vehiculos (ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin) VALUES (?, ?, ?, ?, ?, ?, ?)';
@@ -179,7 +250,8 @@ router.post('/vehiculos', authMiddleware, (req, res) => {
 });
 
 router.put('/vehiculos/:id', authMiddleware, (req, res) => {
-    const valores = validarVehiculo(req.body);
+    const vehiculo = req.body;
+    const valores = validarVehiculo(vehiculo);
     if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
 
     const sql = 'UPDATE vehiculos SET ficha_id = ?, precio = ?, disponibilidad = ?, descripcion = ?, imagen_url = ?, color = ?, vin = ? WHERE id = ?';
