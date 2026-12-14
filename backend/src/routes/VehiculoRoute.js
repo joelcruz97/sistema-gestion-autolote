@@ -161,9 +161,6 @@ router.get('/vehiculos', (req, res) => {
     const valores = [];
 
     if (fichaId !== undefined) {
-        if (!enteroPositivo(fichaId)) {
-            return res.status(400).json({ status: 400, message: 'Identificador de ficha inválido.' });
-        }
         filtros.push('v.ficha_id = ?');
         valores.push(fichaId);
     }
@@ -273,7 +270,6 @@ router.post('/vehiculos', authMiddleware, recibirImagen, async (req, res) => {
 
     let conexion;
     let nuevaFoto;
-    let fichaId = req.body.ficha_id;
     try {
         if (req.file) {
             nuevaFoto = await guardarImagen(req.file);
