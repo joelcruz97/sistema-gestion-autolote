@@ -1,7 +1,7 @@
 <main>
   <header class="encabezado">
     <h1>Inventario de vehículos</h1>
-    @if (token) {
+    @if (true) {
       <button type="button" [disabled]="guardando()" (click)="editar()">Nuevo vehículo</button>
     }
   </header>
@@ -117,7 +117,7 @@
           }
           <strong>{{ vehiculo.precio | number:'1.2-2' }}</strong>
           @if (vehiculo.descripcion) { <p>{{ vehiculo.descripcion }}</p> }
-          @if (token) {
+          @if (true) {
             <div class="acciones">
               <button type="button" class="secundario" [disabled]="guardando()" (click)="editar(vehiculo)">Editar</button>
               <button type="button" class="secundario peligro" [disabled]="guardando()" (click)="eliminar(vehiculo)">Eliminar</button>

@@ -1,0 +1,21 @@
+
+<div class="dashboard-container">
+  <div class="dashboard-card">
+
+    <h1>Bienvenido al Sistema de Gestión</h1>
+
+    @if (usuario) {
+      <h2>Hola, {{ usuario.nombre }} {{ usuario.apellido }}</h2>
+
+      <p><strong>Correo:</strong> {{ usuario.correo }}</p>
+
+      <p><strong>Rol:</strong> {{ usuario.rol }}</p>
+    } @else {
+      <p>No se encontró información del usuario.</p>
+    }
+    <button type="button" (click)="cerrarSesion()">
+  Cerrar sesión
+</button>
+
+  </div>
+</div>

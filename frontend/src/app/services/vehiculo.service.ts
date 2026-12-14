@@ -1,4 +1,5 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 
 export const disponibilidades = ['DISPONIBLE', 'RESERVADO', 'VENDIDO'] as const;
@@ -52,13 +53,18 @@ export interface Vehiculo extends Omit<DatosVehiculo, 'precio' | 'descripcion' |
 @Injectable({ providedIn: 'root' })
 export class VehiculoService {
   constructor(private http: HttpClient) {}
+
   private readonly url = '/api/vehiculos';
 
   listar(filtros: Record<string, string>) {
     let params = new HttpParams();
+
     for (const [nombre, valor] of Object.entries(filtros)) {
-      if (valor.trim()) params = params.set(nombre, valor.trim());
+      if (valor.trim()) {
+        params = params.set(nombre, valor.trim());
+      }
     }
+
     return this.http.get<{ data: Vehiculo[] }>(this.url, { params });
   }
 
@@ -71,26 +77,19 @@ export class VehiculoService {
   }
 
   guardarFicha(datos: DatosFicha) {
-    return this.http.post<{ data: FichaVehiculo }>('/api/fichas-vehiculo', datos, {
-      headers: this.encabezadosAuth()
-    });
+    return this.http.post<{ data: FichaVehiculo }>(
+      '/api/fichas-vehiculo',
+      datos
+    );
   }
 
   guardar(datos: DatosVehiculo, id: number | null) {
-    const options = { headers: this.encabezadosAuth() };
     return id === null
-      ? this.http.post(this.url, datos, options)
-      : this.http.put(this.url + '/' + id, datos, options);
+      ? this.http.post(this.url, datos)
+      : this.http.put(this.url + '/' + id, datos);
   }
 
   eliminar(id: number) {
-    return this.http.delete(this.url + '/' + id, {
-      headers: this.encabezadosAuth()
-    });
-  }
-
-  private encabezadosAuth(): HttpHeaders {
-    const token = localStorage.getItem('token') || '';
-    return new HttpHeaders({ Authorization: 'Bearer ' + token });
+    return this.http.delete(this.url + '/' + id);
   }
 }
