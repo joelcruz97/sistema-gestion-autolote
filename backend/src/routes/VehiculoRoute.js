@@ -135,7 +135,8 @@ router.get('/vehiculos', (req, res) => {
     const cilindrajeMax = req.query.cilindrajeMax;
     const traccion = req.query.traccion;
 
-    if (!textoValido(marca, 100) || !textoValido(modelo, 100) ||
+    if ((fichaId !== undefined && !enteroPositivo(fichaId)) ||
+        !textoValido(marca, 100) || !textoValido(modelo, 100) ||
         !textoValido(color, 100) || !textoValido(traccion, 100)) {
         return res.status(400).json({ status: 400, message: 'Revisa los filtros de búsqueda.' });
     }
@@ -272,6 +273,7 @@ router.post('/vehiculos', authMiddleware, recibirImagen, async (req, res) => {
 
     let conexion;
     let nuevaFoto;
+    let fichaId = req.body.ficha_id;
     try {
         if (req.file) {
             nuevaFoto = await guardarImagen(req.file);
