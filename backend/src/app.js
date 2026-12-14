@@ -13,6 +13,9 @@ app.use(cors());
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 
+const { carpeta, prefijo } = require('./middleware/ImagenMiddleware');
+app.use(prefijo, express.static(carpeta, { index: false }));
+
 // Ruta principal
 app.get('/', (req, res) => {
     res.json({
@@ -40,5 +43,9 @@ app.get(
         });
     }
 );
+
+// Rutas de vehículos
+const vehicleRoute = require('./routes/VehiculoRoute');
+app.use('/api/', vehicleRoute);
 
 module.exports = app;

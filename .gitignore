@@ -173,3 +173,6 @@ Thumbs.db
 # Configuración local de VS Code
 .vscode/*
 !.vscode/extensions.json
+
+# Fotos locales del inventario
+/backend/uploads/
