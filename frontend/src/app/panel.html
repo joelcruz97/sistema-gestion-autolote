@@ -1,0 +1,15 @@
+<nav>
+  <div class="barra">
+    <strong>Autolote</strong>
+    <div class="enlaces">
+      <a routerLink="/dashboard" routerLinkActive="activo">Inicio</a>
+      <a routerLink="/vehiculos" routerLinkActive="activo">Inventario</a>
+      <a routerLink="/fichas" routerLinkActive="activo">Gestión de vehículos</a>
+      @if (usuario?.rol === 'ADMIN') {
+        <a routerLink="/admin" routerLinkActive="activo">Registrar usuario</a>
+      }
+    </div>
+    <button class="quiet" (click)="salir()">Cerrar sesión</button>
+  </div>
+</nav>
+<router-outlet />

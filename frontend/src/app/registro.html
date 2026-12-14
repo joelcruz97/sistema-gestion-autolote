@@ -1,0 +1,57 @@
+<main class="registro">
+  <header>
+    <h1>Registrar usuario</h1>
+  </header>
+  <form #form="ngForm" class="panel" (ngSubmit)="crear(form)">
+    <h2>Datos de acceso</h2>
+    <p>La cuenta podrá iniciar sesión con su correo y contraseña.</p>
+    <div class="campos">
+      <label
+        >Nombre<input required maxlength="100" name="nombre" ngModel autocomplete="given-name"
+      /></label>
+      <label
+        >Apellido<input
+          required
+          maxlength="100"
+          name="apellido"
+          ngModel
+          autocomplete="family-name"
+      /></label>
+      <label class="ancho"
+        >Correo electrónico<input
+          type="email"
+          email
+          required
+          maxlength="150"
+          name="correo"
+          ngModel
+          autocomplete="email"
+      /></label>
+      <label
+        >Contraseña<input
+          type="password"
+          name="password"
+          required
+          minlength="8"
+          placeholder="Mínimo 8 caracteres"
+          autocomplete="new-password"
+          ngModel
+      /></label>
+      <label
+        >Rol<select name="rol" ngModel="VENDEDOR" required>
+          <option value="VENDEDOR">Vendedor</option>
+          <option value="ADMIN">Administrador</option>
+        </select></label
+      >
+    </div>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (ok()) {
+      <p role="status">{{ ok() }}</p>
+    }
+    <button [disabled]="form.invalid || guardando()">
+      {{ guardando() ? 'Registrando…' : 'Registrar usuario' }}
+    </button>
+  </form>
+</main>

@@ -1,4 +1,3 @@
-
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 
@@ -10,11 +9,12 @@ export interface FichaVehiculo {
   modelo: string;
   anio: number;
   version: string;
+  cilindraje_cc: number | null;
+  traccion_codigo: string | null;
 }
 
 export interface DatosFicha extends Omit<FichaVehiculo, 'id' | 'anio'> {
   anio: number | null;
-  cilindraje_cc: number | null;
   traccion_codigo: string;
 }
 
@@ -27,14 +27,17 @@ export interface TipoTraccion {
 export interface DatosVehiculo {
   ficha_id: number | null;
   precio: number | null;
-  disponibilidad: typeof disponibilidades[number];
+  disponibilidad: (typeof disponibilidades)[number];
   descripcion: string;
   imagen_url: string;
   color: string;
   vin: string;
 }
 
-export interface Vehiculo extends Omit<DatosVehiculo, 'precio' | 'descripcion' | 'imagen_url' | 'color' | 'vin'> {
+export interface Vehiculo extends Omit<
+  DatosVehiculo,
+  'precio' | 'descripcion' | 'imagen_url' | 'color' | 'vin'
+> {
   id: number;
   ficha_id: number;
   marca: string;
@@ -49,6 +52,8 @@ export interface Vehiculo extends Omit<DatosVehiculo, 'precio' | 'descripcion' |
   color: string | null;
   vin: string | null;
 }
+
+interface RespuestaVehiculo { data: { id: number; ficha_id?: number } }
 
 @Injectable({ providedIn: 'root' })
 export class VehiculoService {
@@ -76,17 +81,31 @@ export class VehiculoService {
     return this.http.get<{ data: TipoTraccion[] }>('/api/tipos-traccion');
   }
 
-  guardarFicha(datos: DatosFicha) {
-    return this.http.post<{ data: FichaVehiculo }>(
-      '/api/fichas-vehiculo',
-      datos
-    );
+
+  detalle(id: number) {
+    return this.http.get<{ data: Vehiculo }>(this.url + '/' + id);
   }
 
-  guardar(datos: DatosVehiculo, id: number | null) {
-    return id === null
-      ? this.http.post(this.url, datos)
-      : this.http.put(this.url + '/' + id, datos);
+  private prepararDatos(datos: DatosVehiculo, foto?: File, ficha?: DatosFicha) {
+    const campos = ficha ? { ...datos, ...ficha } : datos;
+    let body: DatosVehiculo | FormData = campos;
+    if (foto) {
+      const form = new FormData();
+      for (const [nombre, valor] of Object.entries(campos)) {
+        if (nombre !== 'imagen_url' && valor != null) form.append(nombre, String(valor));
+      }
+      form.append('imagen', foto);
+      body = form;
+    }
+    return body;
+  }
+
+  crear(datos: DatosVehiculo, foto?: File, ficha?: DatosFicha) {
+    return this.http.post<RespuestaVehiculo>(this.url, this.prepararDatos(datos, foto, ficha));
+  }
+
+  actualizar(id: number, datos: DatosVehiculo, foto?: File) {
+    return this.http.put<RespuestaVehiculo>(this.url + '/' + id, this.prepararDatos(datos, foto));
   }
 
   eliminar(id: number) {
