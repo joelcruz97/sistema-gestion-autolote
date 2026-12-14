@@ -1,52 +1,327 @@
 <main>
-  <header class="encabezado">
-    <h1>Inventario de vehículos</h1>
-    @if (true) {
-      <button type="button" [disabled]="guardando()" (click)="editar()">Nuevo vehículo</button>
+  <header>
+    <div>
+      <h1>{{ catalogo ? 'Gestión de vehículos' : 'Inventario' }}</h1>
+    </div>
+    @if (catalogo) {
+      <button [disabled]="guardando()" (click)="nuevo()">Nuevo vehículo</button>
     }
   </header>
-
-  <form class="filtros" (ngSubmit)="buscar()">
-    <label>Marca <input name="marca" [(ngModel)]="filtros.marca"></label>
-    <label>Modelo <input name="modelo" [(ngModel)]="filtros.modelo"></label>
-    <label>Precio mínimo <input name="precioMin" inputmode="decimal" [(ngModel)]="filtros.precioMin"></label>
-    <label>Precio máximo <input name="precioMax" inputmode="decimal" [(ngModel)]="filtros.precioMax"></label>
-    <label>Disponibilidad
-      <select name="disponibilidad" [(ngModel)]="filtros.disponibilidad">
-        <option value="">Todas</option>
-        @for (estado of disponibilidades; track estado) { <option [value]="estado">{{ estado }}</option> }
-      </select>
-    </label>
-    <label>Color <input name="color" [(ngModel)]="filtros.color"></label>
-    <label>Cilindraje mínimo (cc) <input name="cilindrajeMin" inputmode="numeric" [(ngModel)]="filtros.cilindrajeMin"></label>
-    <label>Cilindraje máximo (cc) <input name="cilindrajeMax" inputmode="numeric" [(ngModel)]="filtros.cilindrajeMax"></label>
-    <label>Tracción
-      <select name="traccion" [(ngModel)]="filtros.traccion">
-        <option value="">Todas</option>
-        @for (tipo of tracciones(); track tipo.codigo) {
-          <option [value]="tipo.codigo">{{ tipo.codigo === '4X2' || tipo.codigo === '4X4'
-            ? tipo.codigo + ' (todas las variantes)' : tipo.nombre }}</option>
+  @if (errorTracciones()) {
+    <p role="alert" class="error">{{ errorTracciones() }}</p>
+  }
+  @if (mensaje()) {
+    <p role="status">{{ mensaje() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+  @if (catalogo) {
+    <section class="panel">
+      <header>
+        <h2>Catálogo de modelos</h2>
+        <input
+          class="search"
+          aria-label="Buscar modelo"
+          [(ngModel)]="consultaFicha"
+          placeholder="Buscar por marca, modelo o año"
+        />
+      </header>
+      <div class="scroll">
+        <table class="catalogo">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Marca</th>
+              <th>Modelo</th>
+              <th>Año</th>
+              <th>Versión</th>
+              <th>Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of enCatalogo(); track f.id) {
+              <tr>
+                <td>#{{ f.id }}</td>
+                <td>
+                  <b>{{ f.marca }}</b>
+                </td>
+                <td>{{ f.modelo }}</td>
+                <td>{{ f.anio }}</td>
+                <td>{{ f.version }}</td>
+                <td>
+                  <button class="expandir secundario" (click)="mostrarFicha(f.id)"
+                    [attr.aria-expanded]="fichaAbierta === f.id"
+                    [attr.aria-label]="(fichaAbierta === f.id ? 'Ocultar detalles de ' : 'Ver detalles de ') + f.marca + ' ' + f.modelo + ' ' + f.anio + ' ' + f.version">
+                    {{ fichaAbierta === f.id ? '−' : '+' }}
+                  </button>
+                </td>
+              </tr>
+              @if (fichaAbierta === f.id) {
+                <tr class="detalle-ficha">
+                  <td colspan="6">
+                    <div class="row">
+                      <span><b>Cilindraje:</b> {{ f.cilindraje_cc ? f.cilindraje_cc + ' cc' : 'Sin especificar' }}</span>
+                      <span><b>Tracción:</b> {{ nombreTraccion(f.traccion_codigo) }}</span>
+                    </div>
+                    @if (cargando()) {
+                      <p>Cargando vehículos…</p>
+                    } @else if (errorUnidades()) {
+                      <p class="error" role="alert">{{ errorUnidades() }}</p>
+                    } @else {
+                      @for (auto of vehiculos(); track auto.id) {
+                        <div class="unidad">
+                          @if (auto.imagen_url) {
+                            <a [href]="auto.imagen_url" target="_blank" rel="noopener noreferrer">
+                              <img class="preview" [src]="auto.imagen_url" [alt]="'Foto de ' + auto.marca + ' ' + auto.modelo" />
+                            </a>
+                          }
+                          <div>
+                            <div class="row">
+                              <b>Vehículo #{{ auto.id }}</b>
+                              <span>{{ auto.color || 'Color sin especificar' }}</span>
+                              <span>L {{ auto.precio | number:'1.2-2' }}</span>
+                              <span [class]="auto.disponibilidad">{{ auto.disponibilidad | titlecase }}</span>
+                            </div>
+                            <p>VIN: {{ auto.vin || 'Sin registrar' }}</p>
+                            @if (auto.descripcion) { <p>{{ auto.descripcion }}</p> }
+                          </div>
+                          <div class="controles">
+                            <button class="quiet" [disabled]="guardando()" (click)="editar(auto)">Editar</button>
+                            <button class="quiet danger" [disabled]="guardando()" (click)="ver(auto.id,true)">Eliminar</button>
+                          </div>
+                        </div>
+                      } @empty {
+                        <p>Todavía no hay vehículos registrados para este modelo.</p>
+                        <button class="quiet" [disabled]="guardando()" (click)="nuevo(f.id)">
+                          Ingresar datos del vehículo
+                        </button>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="6">No hay modelos para mostrar.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <form class="panel filtros" (ngSubmit)="buscar()">
+      <label
+        >Marca <input placeholder="Ej. Toyota" name="marca" [(ngModel)]="filtros.marca"
+      /></label>
+      <label
+        >Modelo <input placeholder="Ej. Corolla" name="modelo" [(ngModel)]="filtros.modelo"
+      /></label>
+      <label
+        >Disponibilidad
+        <select name="disponibilidad" [(ngModel)]="filtros.disponibilidad">
+          <option value="">Todas</option>
+          @for (estado of disponibilidades; track estado) {
+            <option [value]="estado">{{ estado }}</option>
+          }
+        </select>
+      </label>
+      <button
+        type="button"
+        class="secundario"
+        [attr.aria-expanded]="avanzados"
+        (click)="avanzados = !avanzados"
+      >
+        {{ avanzados ? 'Menos filtros' : 'Más filtros' }}
+      </button>
+      @if (avanzados) {
+        <label
+          >Precio mínimo (L)<input
+            name="precioMin"
+            inputmode="decimal"
+            [(ngModel)]="filtros.precioMin"
+        /></label>
+        <label
+          >Precio máximo (L)<input
+            name="precioMax"
+            inputmode="decimal"
+            [(ngModel)]="filtros.precioMax"
+        /></label>
+        <label>Color <input name="color" [(ngModel)]="filtros.color" /></label>
+        <label
+          >Cilindraje mínimo (cc)
+          <input name="cilindrajeMin" inputmode="numeric" [(ngModel)]="filtros.cilindrajeMin"
+        /></label>
+        <label
+          >Cilindraje máximo (cc)
+          <input name="cilindrajeMax" inputmode="numeric" [(ngModel)]="filtros.cilindrajeMax"
+        /></label>
+        <label
+          >Tracción
+          <select name="traccion" [(ngModel)]="filtros.traccion">
+            <option value="">Todas</option>
+            @for (tipo of tracciones(); track tipo.codigo) {
+              <option [value]="tipo.codigo">
+                {{
+                  tipo.codigo === '4X2' || tipo.codigo === '4X4'
+                    ? tipo.codigo + ' (todas las variantes)'
+                    : tipo.nombre
+                }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+      <div class="ancho acciones">
+        <button type="button" class="quiet" (click)="limpiar()">Limpiar filtros</button
+        ><button type="submit">Buscar</button>
+      </div>
+    </form>
+    @if (cargando()) {
+      <p>Cargando inventario…</p>
+    } @else if (!error()) {
+      <header class="resultados">
+        <h2>{{ vehiculos().length }} {{ vehiculos().length === 1 ? 'vehículo' : 'vehículos' }}</h2>
+        <a routerLink="/fichas">Gestionar vehículos</a>
+      </header>
+      <section class="panel scroll">
+      <table class="inventario">
+        <thead>
+          <tr><th>Foto</th><th>Vehículo</th><th>Color</th><th>Precio</th><th>Estado</th><th>Consulta</th></tr>
+        </thead>
+        <tbody>
+          @for (v of vehiculos(); track v.id) {
+            <tr>
+              <td>
+                @if(v.imagen_url){
+                  <img class="preview" [src]="v.imagen_url" [alt]="v.modelo">
+                } @else { <small>Sin foto</small> }
+              </td>
+              <td><strong>{{v.marca}} {{v.modelo}}</strong><small>#{{v.id}} · {{v.anio}} · {{v.version}}</small></td>
+              <td>{{v.color || '—'}}</td>
+              <td>L {{v.precio | number:'1.2-2'}}</td>
+              <td [class]="v.disponibilidad">{{v.disponibilidad | titlecase}}</td>
+              <td>
+                <button class="quiet" [disabled]="guardando()" (click)="ver(v.id)">Detalles</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="vacio" colspan="6">No se encontraron vehículos con estos filtros.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+    }
+  }
+  <dialog
+    #modal
+    aria-labelledby="titulo"
+    (cancel)="$event.preventDefault(); !guardando() && cerrar()"
+  >
+    <header>
+      <h2 id="titulo">
+        {{
+          detalle()
+            ? borrar
+              ? 'Eliminar vehículo'
+              : 'Detalle del vehículo'
+            : id !== null
+                ? 'Editar vehículo #' + id
+                : 'Nuevo vehículo'
+        }}
+      </h2>
+      <button class="quiet" aria-label="Cerrar" [disabled]="guardando()" (click)="cerrar()">
+        ×
+      </button>
+    </header>
+    @if (detalle(); as v) {
+      <h2>{{ v.marca }} {{ v.modelo }} · {{ v.anio }}</h2>
+      <p>#{{ v.id }} · {{ v.version }} · {{ v.color || 'Sin color' }}</p>
+      @if (borrar) {
+        <p>Se eliminarán el vehículo y su foto local. Esta acción no se puede deshacer.</p>
+      } @else {
+        @if (v.imagen_url) {
+          <img class="fotoGrande" [src]="v.imagen_url" alt="Foto del vehículo" />
         }
-      </select>
-    </label>
-    <button type="submit">Buscar</button>
-  </form>
-
-  @if (errorTracciones()) { <p class="error" role="alert">{{ errorTracciones() }}</p> }
-
-  @if (formularioAbierto) {
-    <section class="editor" aria-labelledby="titulo-formulario">
-      <h2 id="titulo-formulario">{{ id === null ? 'Nuevo vehículo' : 'Editar vehículo' }}</h2>
-      @if (creandoFicha) {
-        <form #formularioFicha="ngForm" (ngSubmit)="guardarFicha(formularioFicha)">
-          <h3>Nueva ficha</h3>
-          <div class="campos">
-            <label>Marca <input name="marcaFicha" [(ngModel)]="datosFicha.marca" maxlength="80" required></label>
-            <label>Modelo <input name="modeloFicha" [(ngModel)]="datosFicha.modelo" maxlength="100" required></label>
-            <label>Año <input name="anioFicha" type="number" [(ngModel)]="datosFicha.anio" min="1886" [max]="maxAnio" required></label>
-            <label>Versión <input name="versionFicha" [(ngModel)]="datosFicha.version" maxlength="100" required></label>
-            <label>Cilindraje (cc) <input name="cilindrajeFicha" type="number" [(ngModel)]="datosFicha.cilindraje_cc" min="1" max="65535"></label>
-            <label>Tracción
+        <dl>
+          <dt>Disponibilidad</dt>
+          <dd>
+            <span class="badge" [class]="v.disponibilidad">{{ v.disponibilidad | titlecase }}</span>
+          </dd>
+          <dt>Precio</dt>
+          <dd>L {{ v.precio | number: '1.2-2' }}</dd>
+          <dt>VIN</dt>
+          <dd>{{ v.vin || 'Sin registrar' }}</dd>
+          <dt>ID de ficha</dt>
+          <dd>#{{ v.ficha_id }}</dd>
+          <dt>Cilindraje</dt>
+          <dd>{{ v.cilindraje_cc ? v.cilindraje_cc + ' cc' : '—' }}</dd>
+          <dt>Tracción</dt>
+          <dd>{{ v.traccion || '—' }}</dd>
+          <dt>Descripción</dt>
+          <dd>{{ v.descripcion || '—' }}</dd>
+        </dl>
+      }
+      @if (errorEdicion()) {
+        <p role="alert" class="error">{{ errorEdicion() }}</p>
+      }
+      <div class="acciones">
+        <button class="secundario" [disabled]="guardando()" (click)="cerrar()">
+          {{ borrar ? 'Cancelar' : 'Cerrar' }}
+        </button>
+        @if (borrar) {
+          <button class="delete" [disabled]="guardando()" (click)="eliminar(v)">
+            Eliminar vehículo
+          </button>
+        }
+      </div>
+    } @else {
+      @if (catalogo && formularioAbierto) {
+        <form #formulario="ngForm" (ngSubmit)="guardar(formulario)">
+          <label>Modelo y versión
+            <select name="ficha" [(ngModel)]="datos.ficha_id">
+              @if (id === null) { <option [ngValue]="null">Registrar un modelo o versión nueva</option> }
+              @for (f of fichas(); track f.id) {
+                <option [ngValue]="f.id">{{f.marca}} {{f.modelo}} {{f.anio}} · {{f.version}}</option>
+              }
+            </select>
+          </label>
+          @if (datos.ficha_id === null) {
+          <div class="campos tecnicos">
+            <label
+              >Marca
+              <input name="marcaFicha" [(ngModel)]="datosFicha.marca" maxlength="80" required
+            /></label>
+            <label
+              >Modelo
+              <input name="modeloFicha" [(ngModel)]="datosFicha.modelo" maxlength="100" required
+            /></label>
+            <label
+              >Año
+              <input
+                name="anioFicha"
+                type="number"
+                [(ngModel)]="datosFicha.anio"
+                min="1886"
+                [max]="maxAnio"
+                required
+            /></label>
+            <label
+              >Versión
+              <input name="versionFicha" [(ngModel)]="datosFicha.version" maxlength="100" required
+            /></label>
+            <label
+              >Cilindraje (cc)
+              <input
+                name="cilindrajeFicha"
+                type="number"
+                [(ngModel)]="datosFicha.cilindraje_cc"
+                min="1"
+                max="65535"
+            /></label>
+            <label
+              >Tracción
               <select name="traccionFicha" [(ngModel)]="datosFicha.traccion_codigo">
                 <option value="">Sin especificar</option>
                 @for (tipo of tracciones(); track tipo.codigo) {
@@ -55,76 +330,100 @@
               </select>
             </label>
           </div>
-          @if (errorEdicion()) { <p class="error" role="alert">{{ errorEdicion() }}</p> }
-          <div class="acciones">
-            <button type="submit" [disabled]="formularioFicha.invalid || guardando()">Guardar ficha</button>
-            <button type="button" class="secundario" [disabled]="guardando()" (click)="cancelarFicha()">Volver al vehículo</button>
-          </div>
-        </form>
-      } @else {
-        <form #formulario="ngForm" (ngSubmit)="guardar(formulario)">
-          <div class="campos">
-            <label>Ficha del vehículo
-              <select name="ficha" [(ngModel)]="datos.ficha_id" required>
-                <option [ngValue]="null">Selecciona una ficha</option>
-                @for (ficha of fichas(); track ficha.id) {
-                  <option [ngValue]="ficha.id">{{ ficha.marca }} {{ ficha.modelo }} {{ ficha.anio }} · {{ ficha.version }}</option>
+
+          } @else if (fichaSeleccionada(); as ficha) {
+            <p>{{ficha.cilindraje_cc ? ficha.cilindraje_cc + ' cc' : 'Sin cilindraje'}} · {{nombreTraccion(ficha.traccion_codigo)}}</p>
+          }
+          <h3>Datos del vehículo</h3>
+          <div class="campos unidad-datos">
+            <label
+              >Color <input name="colorUnidad" [(ngModel)]="datos.color" maxlength="40"
+            /></label>
+            <label
+              >VIN
+              <input
+                name="vin"
+                placeholder="17 caracteres, opcional"
+                #vin="ngModel"
+                [(ngModel)]="datos.vin"
+                maxlength="17"
+                pattern="^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$"
+              />
+              @if (vin.invalid) {
+                <span class="invalid">Usa 17 caracteres sin I, O ni Q.</span>
+              }
+            </label>
+            <label
+              >Precio (L)
+              <input
+                name="precio"
+                type="number"
+                placeholder="Ej. 285000.00"
+                [(ngModel)]="datos.precio"
+                min="0.01"
+                max="9999999999.99"
+                step="0.01"
+                required
+            /></label>
+            <label
+              >Disponibilidad
+              <select name="disponibilidad" [(ngModel)]="datos.disponibilidad">
+                @for (estado of disponibilidades; track estado) {
+                  <option [value]="estado">{{ estado }}</option>
                 }
               </select>
             </label>
-            <button type="button" class="secundario" [disabled]="guardando()" (click)="abrirFicha()">Crear ficha</button>
-            <label>Color <input name="colorUnidad" [(ngModel)]="datos.color" maxlength="40"></label>
-            <label>VIN <input name="vin" [(ngModel)]="datos.vin" maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}"></label>
-            <label>Precio <input name="precio" type="number" [(ngModel)]="datos.precio" min="0.01" max="9999999999.99" step="0.01" required></label>
-            <label>Disponibilidad
-              <select name="disponibilidad" [(ngModel)]="datos.disponibilidad">
-                @for (estado of disponibilidades; track estado) { <option [value]="estado">{{ estado }}</option> }
-              </select>
+            <label class="ancho"
+              >Foto · JPG, PNG o WebP, hasta 5 MB
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                #foto
+                (change)="elegirFoto(foto)"
+              />
             </label>
-            <label>URL de la imagen <input name="imagen" type="url" [(ngModel)]="datos.imagen_url" maxlength="500"></label>
-            <label class="ancho">Descripción <textarea name="descripcion" [(ngModel)]="datos.descripcion" maxlength="4000"></textarea></label>
+            @if (vista || datos.imagen_url) {
+              <div class="ancho row">
+                <img class="preview" [src]="vista || datos.imagen_url" alt="Foto del vehículo" />
+                @if (vista) {
+                  <button type="button" class="quiet" (click)="quitarFoto(); foto.value = ''">
+                    Descartar foto nueva
+                  </button>
+                }
+              </div>
+            }
+            @if (!vista && !datos.imagen_url.startsWith('/')) {
+              <label class="ancho"
+                >O usa una URL de imagen<input
+                  name="imagen"
+                  type="url"
+                  [(ngModel)]="datos.imagen_url"
+                  maxlength="500"
+                  placeholder="https://"
+              /></label>
+            }
+            <label class="ancho"
+              >Descripción
+              <textarea
+                name="descripcion"
+                [(ngModel)]="datos.descripcion"
+                maxlength="4000"
+              ></textarea>
+            </label>
           </div>
-          @if (errorEdicion()) { <p class="error" role="alert">{{ errorEdicion() }}</p> }
+          @if (errorEdicion()) {
+            <p class="error" role="alert">{{ errorEdicion() }}</p>
+          }
           <div class="acciones">
-            <button type="submit" [disabled]="formulario.invalid || guardando()">Guardar</button>
-            <button type="button" class="secundario" [disabled]="guardando()" (click)="formularioAbierto = false">Cancelar</button>
+            <button type="submit" [disabled]="formulario.invalid || guardando()">
+              {{ id === null ? 'Guardar vehículo' : 'Guardar cambios' }}
+            </button>
+            <button type="button" class="secundario" [disabled]="guardando()" (click)="cerrar()">
+              Cancelar
+            </button>
           </div>
         </form>
       }
-    </section>
-  }
-
-  @if (mensaje()) { <p role="status">{{ mensaje() }}</p> }
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (cargando()) { <p role="status">Cargando inventario…</p> }
-  @if (!cargando() && !error() && !vehiculos().length) { <p>No hay vehículos para estos filtros.</p> }
-
-  <section class="inventario" aria-label="Vehículos">
-    @for (vehiculo of vehiculos(); track vehiculo.id) {
-      <article>
-        @if (vehiculo.imagen_url) {
-          <img [src]="vehiculo.imagen_url" [alt]="vehiculo.marca + ' ' + vehiculo.modelo" loading="lazy">
-        }
-        <div class="detalle">
-          <h2>{{ vehiculo.marca }} {{ vehiculo.modelo }}</h2>
-          <p>{{ vehiculo.anio }} · {{ vehiculo.version }} · {{ vehiculo.disponibilidad }}</p>
-          @if (vehiculo.color || vehiculo.cilindraje_cc || vehiculo.traccion) {
-            <p>
-              @if (vehiculo.color) { <span>Color {{ vehiculo.color }}. </span> }
-              @if (vehiculo.cilindraje_cc) { <span>{{ vehiculo.cilindraje_cc }} cc. </span> }
-              @if (vehiculo.traccion) { <span>{{ vehiculo.traccion }}.</span> }
-            </p>
-          }
-          <strong>{{ vehiculo.precio | number:'1.2-2' }}</strong>
-          @if (vehiculo.descripcion) { <p>{{ vehiculo.descripcion }}</p> }
-          @if (true) {
-            <div class="acciones">
-              <button type="button" class="secundario" [disabled]="guardando()" (click)="editar(vehiculo)">Editar</button>
-              <button type="button" class="secundario peligro" [disabled]="guardando()" (click)="eliminar(vehiculo)">Eliminar</button>
-            </div>
-          }
-        </div>
-      </article>
     }
-  </section>
+  </dialog>
 </main>
