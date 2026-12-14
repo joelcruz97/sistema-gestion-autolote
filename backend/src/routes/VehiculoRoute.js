@@ -32,9 +32,9 @@ function textoValido(valor, maximo, obligatorio = false) {
         (!obligatorio || valor.trim().length > 0);
 }
 
-function validarVehiculo(body, fichaNueva = false) {
+function validarVehiculo(body, nuevaFicha = false) {
     const { ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin } = body || {};
-    if ((!fichaNueva && !enteroPositivo(ficha_id)) || !importeValido(precio) || Number(precio) <= 0 ||
+    if ((!nuevaFicha && !enteroPositivo(ficha_id)) || !importeValido(precio) || Number(precio) <= 0 ||
         !disponibilidadValida(disponibilidad) || !textoValido(descripcion, 4000) ||
         !textoValido(imagen_url, 500) || !textoValido(color, 40) || !textoValido(vin, 17)) {
         return null;
@@ -52,7 +52,7 @@ function validarVehiculo(body, fichaNueva = false) {
             return null;
         }
     }
-    return [ficha_id, precio, disponibilidad, descripcion?.trim() || null,
+    return [nuevaFicha ? null : String(ficha_id), precio, disponibilidad, descripcion?.trim() || null,
         imagen, color?.trim() || null, vinNormalizado];
 }
 
@@ -72,8 +72,8 @@ router.get('/tipos-traccion', (req, res) => {
     });
 });
 
-function validarFicha(body) {
-    const { marca, modelo, anio, version, cilindraje_cc, traccion_codigo } = body || {};
+function validarFicha(datos) {
+    const { marca, modelo, anio, version, cilindraje_cc, traccion_codigo } = datos || {};
     if (!textoValido(marca, 80, true) || !textoValido(modelo, 100, true) ||
         !textoValido(version, 100, true) || !enteroValido(anio, new Date().getFullYear() + 1) ||
         Number(anio) < 1886 || (cilindraje_cc != null && !enteroValido(cilindraje_cc, 65535)) ||
@@ -90,15 +90,16 @@ function validarFicha(body) {
 
 function insertarFicha(conexion, ficha) {
     const sql = 'INSERT INTO fichas_vehiculo (marca, modelo, anio, version, cilindraje_cc, traccion_codigo) VALUES (?, ?, ?, ?, ?, ?)';
-    return conexion.query(sql, [ficha.marca, ficha.modelo, ficha.anio, ficha.version,
-        ficha.cilindraje_cc, ficha.traccion_codigo]);
+    const valores = [ficha.marca, ficha.modelo, ficha.anio, ficha.version,
+        ficha.cilindraje_cc, ficha.traccion_codigo];
+    return conexion.query(sql, valores);
 }
 
 function errorFicha(res, err) {
     if (err.code === 'ER_DUP_ENTRY') {
-        return res.status(409).json({ status: 409, message: 'Esa ficha ya existe. Selecciónala en el formulario.' });
+        return res.status(409).json({ status: 409, message: 'Esa ficha ya existe. Elígela en la lista de fichas técnicas.' });
     }
-    if (err.code === 'ER_NO_REFERENCED_ROW' || err.code === 'ER_NO_REFERENCED_ROW_2') {
+    if (err.code === 'ER_NO_REFERENCED_ROW_2' || err.code === 'ER_NO_REFERENCED_ROW') {
         return res.status(400).json({ status: 400, message: 'El tipo de tracción no existe.' });
     }
     return errorConsulta(res, err);
@@ -107,7 +108,6 @@ function errorFicha(res, err) {
 router.post('/fichas-vehiculo', authMiddleware, async (req, res) => {
     const ficha = validarFicha(req.body);
     if (!ficha) return res.status(400).json({ status: 400, message: 'Revisa los datos de la ficha.' });
-
     try {
         const [resultado] = await insertarFicha(pool.promise(), ficha);
         res.status(201).json({ status: 201, message: 'Ficha registrada.', data: { id: resultado.insertId, ...ficha } });
@@ -160,7 +160,10 @@ router.get('/vehiculos', (req, res) => {
     const filtros = [];
     const valores = [];
 
-    if (fichaId) {
+    if (fichaId !== undefined) {
+        if (!enteroPositivo(fichaId)) {
+            return res.status(400).json({ status: 400, message: 'Identificador de ficha inválido.' });
+        }
         filtros.push('v.ficha_id = ?');
         valores.push(fichaId);
     }
@@ -261,11 +264,11 @@ router.get('/vehiculos/:id', (req, res) => {
 });
 
 router.post('/vehiculos', authMiddleware, recibirImagen, async (req, res) => {
-    const fichaNueva = req.body?.ficha_id == null;
-    const ficha = fichaNueva ? validarFicha(req.body) : null;
-    if (fichaNueva && !ficha) return res.status(400).json({ status: 400, message: 'Revisa los datos de la ficha.' });
-
-    const valores = validarVehiculo(req.body, fichaNueva);
+    // Una unidad puede reutilizar una ficha o registrar el modelo por primera vez.
+    const nuevaFicha = req.body?.ficha_id == null;
+    const ficha = nuevaFicha ? validarFicha(req.body) : null;
+    if (nuevaFicha && !ficha) return res.status(400).json({ status: 400, message: 'Revisa los datos de la ficha.' });
+    const valores = validarVehiculo(req.body, nuevaFicha);
     if (!valores) return res.status(400).json({ status: 400, message: 'Revisa los datos del vehículo.' });
 
     let conexion;
@@ -277,25 +280,22 @@ router.post('/vehiculos', authMiddleware, recibirImagen, async (req, res) => {
             if (!nuevaFoto) return imagenInvalida(res);
             valores[4] = nuevaFoto;
         }
-
-        // Guardar la ficha y su primer vehículo juntos o cancelar ambos registros.
+        // Si falla el alta del auto, tampoco se guarda la ficha nueva.
         conexion = await pool.promise().getConnection();
         await conexion.beginTransaction();
-        if (fichaNueva) {
+        if (ficha) {
             const [resultadoFicha] = await insertarFicha(conexion, ficha);
-            fichaId = resultadoFicha.insertId;
-            valores[0] = fichaId;
+            valores[0] = resultadoFicha.insertId;
         }
-
         const sql = 'INSERT INTO vehiculos (ficha_id, precio, disponibilidad, descripcion, imagen_url, color, vin) VALUES (?, ?, ?, ?, ?, ?, ?)';
         const [resultado] = await conexion.query(sql, valores);
         await conexion.commit();
         res.status(201).json({ status: 201, message: 'Vehículo registrado.',
-            data: { id: resultado.insertId, ficha_id: Number(fichaId), imagen_url: valores[4] } });
+            data: { id: resultado.insertId, ficha_id: Number(valores[0]), imagen_url: valores[4] } });
     } catch (err) {
         if (conexion) await conexion.rollback();
         await eliminarImagen(nuevaFoto);
-        if (fichaId == null) return errorFicha(res, err);
+        if (nuevaFicha && valores[0] === null) return errorFicha(res, err);
         return errorUnidad(res, err);
     } finally {
         if (conexion) conexion.release();
@@ -341,8 +341,8 @@ async function modificarUnidad(req, res, valores) {
     } catch (err) {
         if (conexion) await conexion.rollback();
         await eliminarImagen(nuevaFoto);
-        if (err.code === 'ER_ROW_IS_REFERENCED' || err.code === 'ER_ROW_IS_REFERENCED_2') {
-            return res.status(409).json({ status: 409, message: 'No se puede eliminar el vehículo porque tiene consultas o ventas asociadas.' });
+        if (err.code === 'ER_ROW_IS_REFERENCED_2' || err.code === 'ER_ROW_IS_REFERENCED') {
+            return res.status(409).json({ status: 409, message: 'El vehículo tiene registros asociados.' });
         }
         return errorUnidad(res, err);
     } finally {
@@ -378,7 +378,7 @@ function errorUnidad(res, err) {
     if (err.code === 'ER_DUP_ENTRY') {
         return res.status(409).json({ status: 409, message: 'Ya existe un vehículo con ese VIN.' });
     }
-    if (err.code === 'ER_NO_REFERENCED_ROW' || err.code === 'ER_NO_REFERENCED_ROW_2') {
+    if (err.code === 'ER_NO_REFERENCED_ROW_2' || err.code === 'ER_NO_REFERENCED_ROW') {
         return res.status(400).json({ status: 400, message: 'La ficha del vehículo no existe.' });
     }
     return errorConsulta(res, err);
