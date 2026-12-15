@@ -1,0 +1,22 @@
+.resumen {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 24px 0 36px;
+}
+.resumen a {
+  color: #546271;
+  padding: 18px 22px;
+  font-weight: 400;
+}
+.resumen a:hover { background: #f2f7fa; }
+.resumen strong {
+  display: block;
+  color: #172f45;
+  font-size: 26px;
+  margin-top: 4px;
+}
+@media(max-width: 650px) {
+  .resumen { grid-template-columns: 1fr 1fr; }
+  .extra { display: none; }
+  .resumen a { padding: 12px; }
+}

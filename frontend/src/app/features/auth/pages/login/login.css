@@ -1,0 +1,5 @@
+.login { max-width: 400px; margin: 10vh auto; }
+form { padding: 28px; }
+label { margin: 20px 0; }
+.clave { display:flex; align-items:center; }
+button[type=submit] { width:100%; }

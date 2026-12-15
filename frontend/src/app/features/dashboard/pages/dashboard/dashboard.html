@@ -1,0 +1,52 @@
+<main>
+  <header>
+    <div>
+      <h1>Hola, {{ usuario?.nombre }} {{ usuario?.apellido }}</h1>
+      <p>{{ usuario?.correo }} · {{ usuario?.rol === 'ADMIN' ? 'Administrador' : 'Vendedor' }}</p>
+    </div>
+    <a class="btn" routerLink="/fichas" [queryParams]="{nuevo:1}">Nuevo vehículo</a>
+  </header>
+
+  @if (fallo()) {
+    <p class="error" role="alert">No se pudo cargar el inventario.
+      <button class="quiet" (click)="cargar()">Reintentar</button>
+    </p>
+  } @else if (inventario(); as lista) {
+    <section class="panel resumen" aria-label="Inventario por estado">
+      @for (grupo of grupos; track grupo.estado) {
+        <a routerLink="/vehiculos" [queryParams]="{estado:grupo.estado}" [class]="grupo.estado">
+          {{grupo.nombre}}
+          <strong>{{cantidad(grupo.estado)}}</strong>
+        </a>
+      }
+    </section>
+    <header>
+      <h2>Últimos vehículos</h2>
+      <a routerLink="/vehiculos">Ver inventario</a>
+    </header>
+    <div class="panel scroll">
+      <table>
+        <thead>
+          <tr><th>Vehículo</th><th class="extra">Año</th><th class="extra">Color</th><th>Precio</th><th>Estado</th></tr>
+        </thead>
+        <tbody>
+          @for (v of lista.slice(0,5); track v.id) {
+            <tr>
+              <td><a class="unit" routerLink="/vehiculos" [queryParams]="{id:v.id}">{{ v.marca }} {{ v.modelo }}</a>
+                <small>#{{v.id}} · {{v.version}}</small>
+              </td>
+              <td class="extra">{{v.anio}}</td>
+              <td class="extra">{{v.color || '—'}}</td>
+              <td>L {{v.precio | number:'1.2-2'}}</td>
+              <td [class]="v.disponibilidad">{{v.disponibilidad | titlecase}}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5">Todavía no hay vehículos registrados.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p>Cargando inventario…</p>
+  }
+</main>

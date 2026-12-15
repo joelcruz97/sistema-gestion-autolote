@@ -1,0 +1,33 @@
+<main class="login">
+  <form class="panel" [formGroup]="formulario" (ngSubmit)="iniciarSesion()">
+    <strong>Autolote</strong>
+    <h1>Iniciar sesión</h1>
+    <p>Ingresa con tu cuenta del autolote.</p>
+    <label
+      >Correo electrónico<input
+        type="email"
+        autocomplete="username"
+        placeholder="nombre@correo.com"
+        formControlName="correo"
+    /></label>
+    <label
+      >Contraseña
+      <div class="clave">
+        <input
+          [type]="visible ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="current-password"
+          placeholder="Mínimo 8 caracteres"
+        /><button type="button" class="quiet" (click)="visible = !visible">
+          {{ visible ? 'Ocultar' : 'Mostrar' }}
+        </button>
+      </div></label
+    >
+    @if (mensajeError()) {
+      <p class="error" role="alert">{{ mensajeError() }}</p>
+    }
+    <button type="submit" [disabled]="enviando() || formulario.invalid">
+      {{ enviando() ? 'Ingresando…' : 'Ingresar' }}
+    </button>
+  </form>
+</main>
